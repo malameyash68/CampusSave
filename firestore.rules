@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'lastSyncedAt', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && (!data.keys().hasAny(['displayName']) || (data.displayName is string && data.displayName.size() <= 100))
+        && (!data.keys().hasAny(['lastSyncedAt']) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncRecord(data, recordId) {
+      return data.keys().hasAll([
+          'recordId',
+          'ownerId',
+          'collection',
+          'deleted',
+          'version',
+          'clientUpdatedAt',
+          'data',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'recordId',
+          'ownerId',
+          'collection',
+          'deleted',
+          'version',
+          'clientUpdatedAt',
+          'data',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.recordId is string
+        && isValidId(data.recordId)
+        && data.recordId == recordId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.collection in [
+          'transactions',
+          'savingsGoals',
+          'savingsTransfers',
+          'budgets',
+          'weeklyBudgets',
+          'challenges',
+          'recurringBills',
+          'preferences'
+        ]
+        && data.deleted is bool
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000
+        && data.clientUpdatedAt is string
+        && data.clientUpdatedAt.size() >= 10
+        && data.clientUpdatedAt.size() <= 64
+        && data.data is map
+        && data.data.keys().size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if isVerifiedOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastSyncedAt', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastSyncedAt', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /syncRecords/{recordId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidSyncRecord(incoming(), recordId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidSyncRecord(incoming(), recordId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().ownerId == existing().ownerId
+          && incoming().recordId == existing().recordId
+          && incoming().collection == existing().collection
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'version', 'clientUpdatedAt', 'data', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['version', 'clientUpdatedAt', 'data', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId);
+      }
+    }
+  }
+}

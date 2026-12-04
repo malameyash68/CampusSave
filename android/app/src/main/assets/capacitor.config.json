@@ -1,0 +1,12 @@
+{
+	"appId": "app.campussave.finance",
+	"appName": "CampusSave",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"backgroundColor": "#047857",
+		"allowMixedContent": false
+	}
+}

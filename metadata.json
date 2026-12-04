@@ -1,0 +1,6 @@
+{
+  "name": "CampusSave",
+  "description": "College student money-saving & per-day expense manager with offline IndexedDB storage, multi-device cloud sync, flexible allowances, and savings pockets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student account profile and sync metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in account sync drawer.",
+          "maxLength": 100
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "description": "ISO timestamp of most recent completed cloud sync.",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "SyncRecord": {
+      "title": "SyncRecord",
+      "description": "Versioned offline-first financial record synchronized per user across devices.",
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "type": "string",
+          "description": "Stable record key matching Firestore document ID.",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner.",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "collection": {
+          "type": "string",
+          "description": "Financial entity collection name.",
+          "enum": [
+            "transactions",
+            "savingsGoals",
+            "savingsTransfers",
+            "budgets",
+            "weeklyBudgets",
+            "challenges",
+            "recurringBills",
+            "preferences"
+          ]
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Deletion tombstone flag preventing deleted items from resurfacing."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonically incremented revision number for multi-device conflict detection."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "Client ISO timestamp of the local mutation.",
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "description": "Financial record payload fields stored as a native map."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "recordId",
+        "ownerId",
+        "collection",
+        "deleted",
+        "version",
+        "clientUpdatedAt",
+        "data",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-isolated student profile document."
+    },
+    "/users/{userId}/syncRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/SyncRecord"
+      },
+      "description": "Versioned financial records and deletion tombstones synced across devices."
+    }
+  }
+}
